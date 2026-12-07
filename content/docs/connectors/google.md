@@ -12,7 +12,7 @@ weight: 2060
 
 Dex is able to use Google's OpenID Connect provider as an authentication source.
 
-The connector uses the same authentication flow as the OpenID Connect provider but adds Google specific features such as Hosted domain support and reading groups using a service account.
+The connector supports Google Workspace hosted domains and group membership lookups.
 
 ## Configuration
 
@@ -48,21 +48,49 @@ connectors:
     # groups:
     #  - admins@example.com
 
-    # Google does not support the OpenID Connect groups claim and only supports
-    # fetching a user's group membership with a service account.
-    # This service account requires an authentication JSON file and the email
-    # of a G Suite admin to impersonate:
-    #
-    #serviceAccountFilePath: googleAuth.json
-    #domainToAdminEmail:
-    #  *: super-user@example.com
-    #  my-domain.com: super-user@my-domain.com
+    # Optional settings for fetching groups with the Admin SDK.
+    # serviceAccountFilePath: googleAuth.json
+    # domainToAdminEmail:
+    #   "*": super-user@example.com
+    #   my-domain.com: super-user@my-domain.com
 ```
 
 ## Fetching groups from Google
 
-To allow Dex to fetch group information from Google, you will need to configure a service account for Dex to use.
-This account needs Domain-Wide Delegation and permission to access the `https://www.googleapis.com/auth/admin.directory.group.readonly` API scope.
+With group fetching configured, Dex looks up memberships when a client requests the Dex `groups` scope or the connector has a `groups` allowlist.
+To include nested memberships, set `fetchTransitiveGroupMembership: true` in the connector configuration.
+
+Dex uses the Admin SDK when `domainToAdminEmail` contains an admin mapping or the deprecated `adminEmail` setting is set.
+To switch to the Cloud Identity Groups API, remove both settings and `serviceAccountFilePath`.
+
+### Cloud Identity Groups API
+
+1. Enable the Cloud Identity API in the Google Cloud project for your OAuth client. [Google's setup guide](https://docs.cloud.google.com/identity/docs/how-to/setup)
+2. Add these scopes under the Google connector's `config` block.
+
+   ```yaml
+   scopes:
+     - profile
+     - email
+     - https://www.googleapis.com/auth/cloud-identity.groups.readonly
+   ```
+
+   Setting `scopes` replaces the defaults. Keep `email` because Dex uses the email address to look up memberships.
+
+Cloud Identity returns groups whose membership the signed-in user can view.
+This also applies when Dex follows nested groups. If you configure a `groups` allowlist, make sure users can see their membership in the groups that permit sign-in.
+
+#### Switching an existing connector
+
+Users whose existing Google grant lacks a scope accepted by Cloud Identity must sign in to Google again and grant group access.
+Refreshing a token keeps the scopes from the original grant.
+
+For connectors without an Admin SDK mapping, an existing `https://www.googleapis.com/auth/cloud-platform` scope also selects Cloud Identity for group lookups.
+Enable the Cloud Identity API before upgrading Dex if clients request the Dex `groups` scope or the connector has a `groups` allowlist.
+
+### Admin SDK
+
+The Admin SDK uses a service account with domain-wide delegation and the `https://www.googleapis.com/auth/admin.directory.group.readonly` scope.
 
 To get group fetching set up:
 
