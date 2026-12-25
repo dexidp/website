@@ -18,7 +18,7 @@ The SAML provider allows authentication through the SAML 2.0 HTTP POST binding. 
 
 The connector uses the value of the `NameID` element as the user's unique identifier which dex assumes is both unique and never changes. Use the `nameIDPolicyFormat` to ensure this is set to a value which satisfies these requirements.
 
-Unlike some clients which will process unprompted AuthnResponses, dex must send the initial AuthnRequest and validates the response's InResponseTo value.
+Unlike some clients which will process unprompted AuthnResponses, dex must send the initial AuthnRequest and validates the response's InResponseTo value. To let users start at the identity provider, see [Logins started by the identity provider](#logins-started-by-the-identity-provider).
 
 ## Caveats
 
@@ -31,6 +31,30 @@ The connector doesn't support signed AuthnRequests or encrypted attributes.
 The SAML Connector supports providing a whitelist of SAML Groups to filter access based on, and when the `groupsattr` is set with a scope including groups, Dex will check for membership based on configured groups in the `allowedGroups` config setting for the SAML connector.
 
 If `filterGroups` is set to true, any groups _not_ part of `allowedGroups` will be excluded.
+
+## Logins started by the identity provider
+
+Users can open an application from the identity provider, for example with an Okta tile. The provider then sends a response that dex didn't ask for. Dex doesn't log the user in with it. It redirects the user to the application, which starts a normal login.
+
+1. Set `initiateLoginURI` on the client. This is the page of the application that starts a login:
+
+   ```yaml
+   staticClients:
+   - id: tile-app
+     name: 'Tile App'
+     secret: tile-app-secret
+     redirectURIs:
+     - 'https://app.example.com/callback'
+     initiateLoginURI: 'https://app.example.com/login'
+   ```
+
+2. In the identity provider, set the default `RelayState` to the client ID, here `tile-app`. Okta calls this field "Default RelayState". SAML limits its value to 80 bytes.
+
+Dex adds its issuer to the URI as the `iss` parameter: `https://app.example.com/login?iss=https%3A%2F%2Fdex.example.com`. The URI must use `https`, or `http` with a loopback host.
+
+If the client can use more than one connector, dex asks the user to select one. To prevent this, set one connector in `allowedConnectors` of the client, or let the application send `connector_id` with its login request.
+
+Don't use this with a provider that sends the default `RelayState` for all logins, also for those that dex started. Such a login is redirected again and again.
 
 ## Configuration
 
