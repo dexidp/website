@@ -70,6 +70,13 @@ connectors:
     # otherwise.
     host: ldap.example.com:636
 
+    # Several LDAP servers with the same data, in place of "host". Dex uses the
+    # first one that works, see "Several LDAP servers" below.
+    #
+    # hosts:
+    # - ldap1.example.com:636
+    # - ldap2.example.com:636
+
     # Following field is required if the LDAP host is not using TLS (port 389).
     # Because this option inherently leaks passwords to anyone on the same network
     # as dex, THIS OPTION MAY BE REMOVED WITHOUT WARNING IN A FUTURE RELEASE.
@@ -147,6 +154,17 @@ connectors:
 
 The LDAP connector first initializes a connection to the LDAP directory using the `bindDN` and `bindPW`. It then tries to search for the given `username` and bind as that user to verify their password.
 Searches that return multiple entries are considered ambiguous and will return an error.
+
+## Several LDAP servers
+
+Set `hosts` in place of `host` to use several LDAP servers with the same data. A new connection goes to the first server in the list that accepts the connection and the bind with `bindDN`.
+
+* Each server has 5 seconds, from the connection to the bind.
+* For one minute after a failed connection or bind, a server is tried after the others.
+* If a server refuses the `bindPW`, dex doesn't try the next one. The other servers would refuse it too, and each attempt can count towards an account lockout.
+* After the bind, the connection stays on its server. If a search fails, dex doesn't repeat it on another server.
+
+All servers use the same TLS options, `bindDN` and `bindPW`. With TLS, the certificate of each server has to match its name in `hosts`.
 
 ## Example: Mapping a schema to a search config
 
